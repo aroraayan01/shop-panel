@@ -1,0 +1,6 @@
+app/config.php
+*.sqlite
+*.sqlite-*
+.user.ini
+php.ini
+error_log

@@ -1,0 +1,6 @@
+# The website is public/. If the docroot was pointed at the repo itself, send everything there and hide the rest.
+Options -Indexes
+RewriteEngine On
+RewriteRule ^\.well-known(/|$) - [L]
+RewriteCond %{REQUEST_URI} !^/public/
+RewriteRule ^(.*)$ public/$1 [L]
