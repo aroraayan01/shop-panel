@@ -111,7 +111,7 @@ function head(string $title, string $on = '', ?array $u = null): void
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
         '<title>', h($title), ' | Shop panel</title><link rel="icon" href="data:image/svg+xml,', rawurlencode($icon), '">',
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
-        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap"><link rel="stylesheet" href="/panel.css?v=2"></head><body>';
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap"><link rel="stylesheet" href="/panel.css?v=3"></head><body>';
     if ($u) {
         echo '<header class="bar"><a class="logo" href="/"><i>';
         foreach (my_stores($u) as $s) echo '<b style="--c:', h($s['colour']), '"></b>';

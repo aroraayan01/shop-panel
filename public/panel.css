@@ -144,3 +144,4 @@ form.inline{display:inline}
 @media (max-width:900px){.cols{grid-template-columns:1fr}.grid2{grid-template-columns:1fr}}
 @media (max-width:600px){main{padding:18px 12px 60px}h1{font-size:29px}.pair,.shoprow{grid-template-columns:1fr}.timeline li{grid-template-columns:1fr}.bar{padding:12px}}
 @media print{.bar,.noprint{display:none!important}body{background:#fff}}
+.shopnum{border-left:6px solid var(--c)!important}
