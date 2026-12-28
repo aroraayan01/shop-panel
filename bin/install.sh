@@ -23,7 +23,7 @@ done
 echo "== 2. Updating both shops"
 su - grapme -c 'cd ~/public_html/xomexo.com && git checkout -- .htaccess && git pull -q && git log --oneline -1'
 su -s /bin/bash bookmyvessel -c 'cd ~/public_html/pagalhaikya.com && git pull -q && git log --oneline -1'
-su -s /bin/bash "$ACCOUNT" -c "cd $PANEL_DIR && git pull -q && git log --oneline -1"
+su -s /bin/bash "$ACCOUNT" -c "cd $PANEL_DIR && git checkout -- public/.htaccess && git pull -q && git log --oneline -1"   # cPanel rewrites its PHP block in there; the repo copy has the same one
 
 echo "== 3. The $SUB subdomain"
 if uapi --user=$ACCOUNT DomainInfo list_domains | grep -q "$SUB"; then echo "   already there"
