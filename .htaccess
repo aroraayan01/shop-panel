@@ -1,6 +1,6 @@
-# The website is public/. If the docroot was pointed at the repo itself, send everything there and hide the rest.
+# The website is public/, and the subdomain's document root points there, so this file is only read
+# when the folder is reached some other way (e.g. through the account's main domain). Then: nothing here.
 Options -Indexes
 RewriteEngine On
 RewriteRule ^\.well-known(/|$) - [L]
-RewriteCond %{REQUEST_URI} !^/public/
-RewriteRule ^(.*)$ public/$1 [L]
+RewriteRule ^ - [R=404,L]

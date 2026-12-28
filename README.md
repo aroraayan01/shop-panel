@@ -25,7 +25,7 @@ Each panel login has a list of shops and the email to use in each one. That emai
 ## Putting it on the server
 
 1. Update both shops. Their own deploy commands bring in the three files.
-2. Clone this repo into the account that will run the panel, and point a subdomain's document root at `public/`. Pointing it at the repo folder also works, because the root `.htaccess` sends everything to `public/`.
+2. Clone this repo into the account that will run the panel, and point a subdomain's document root at `public/`. The root `.htaccess` answers 404 to anything that reaches the repo folder another way. On the shared server, `bin/install.sh` does steps 1 to 4 for panel.pagalhaikya.com.
 3. As root: `bash <panel folder>/bin/setup.sh <account> <panel folder>`. This makes the two keys, puts a copy in each shop's data folder, and writes `app/config.php`.
 4. `setup.sh` also makes the first owner login: your panel email is the Pagal Hai Kya owner email, and it opens each shop as that shop's owner. It prints the password, then runs `bin/check.php` to test both shops. Add other people under Team.
 
