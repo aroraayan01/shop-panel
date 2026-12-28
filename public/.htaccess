@@ -1,3 +1,5 @@
+# Its own rewrite settings, so the 404 rule in the folder above (for every other way in) does not apply here.
+RewriteEngine On
 DirectoryIndex index.php
 Options -Indexes
 <IfModule mod_headers.c>
