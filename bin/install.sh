@@ -4,6 +4,7 @@
 #   bash /home/bookmyvessel/public_html/panel.pagalhaikya.com/bin/install.sh
 # Safe to run again: it backs up, updates, and skips what is already done.
 set -euo pipefail
+trap 'echo "!! Stopped at line $LINENO of bin/install.sh. Send these lines to whoever set this up."' ERR
 PHP=/opt/cpanel/ea-php82/root/usr/bin/php
 ACCOUNT=bookmyvessel
 SUB=panel.pagalhaikya.com
@@ -15,8 +16,8 @@ STAMP=$(date +%Y%m%d-%H%M)
 echo "== 1. Backing up both shop databases"
 for db in "$XO_DB" "$PHK_DB"; do
   out="${db%.sqlite}-before-panel-$STAMP.sqlite"
-  "$PHP" -r '$p = new PDO("sqlite:" . $argv[1]); $p->exec("VACUUM INTO " . $p->quote($argv[2]));' "$db" "$out"
-  chown "$(stat -c %U "$db"):$(stat -c %U "$db")" "$out"; chmod 600 "$out"; echo "   $out"
+  "$PHP" -d display_errors=stderr "$PANEL_DIR/bin/backup-db.php" "$db" "$out"
+  chown "$(stat -c %U "$db"):$(stat -c %U "$db")" "$out"; chmod 600 "$out"
 done
 
 echo "== 2. Updating both shops"

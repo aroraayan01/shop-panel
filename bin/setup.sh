@@ -5,6 +5,7 @@
 # It makes one key per shop (keeps a key that is already there), puts a copy where each shop reads it,
 # and writes the panel's app/config.php. Running it again is safe: same keys, same config.
 set -euo pipefail
+trap 'echo "!! Stopped at line $LINENO of bin/setup.sh."' ERR
 PANEL_USER=${1:?Which cPanel account runs the panel, e.g. grapme}
 PANEL_DIR=${2:?Where the panel is checked out, e.g. /home/grapme/shop-panel}
 XO_DATA=${XO_DATA:-/home/grapme/xomexo-data}          # beside xomexo.sqlite (Xomexo reads hub.key next to its database)
@@ -42,8 +43,8 @@ echo "Keys in place: $XO_DATA/hub.key, $PHK_DATA/hub.key. Panel config: $PANEL_D
 
 # the first panel login: owner of both shops, opened there as each shop's first owner (read from their databases)
 PHP=${PHP:-/opt/cpanel/ea-php82/root/usr/bin/php}
-XO_AS=$("$PHP" -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE role = '"'"'admin'"'"' AND status = '"'"'active'"'"' ORDER BY email = '"'"'admin@xomexo.com'"'"' DESC, id LIMIT 1")->fetchColumn();' "$XO_DATA/xomexo.sqlite")
-PHK_AS=$("$PHP" -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE disabled = 0 AND role = '"'"'owner'"'"' ORDER BY id LIMIT 1")->fetchColumn();' "$PHK_DATA/phk.sqlite")
+XO_AS=$("$PHP" -d display_errors=stderr -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE role = '"'"'admin'"'"' AND status = '"'"'active'"'"' ORDER BY email = '"'"'admin@xomexo.com'"'"' DESC, id LIMIT 1")->fetchColumn();' "$XO_DATA/xomexo.sqlite")
+PHK_AS=$("$PHP" -d display_errors=stderr -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE disabled = 0 AND role = '"'"'owner'"'"' ORDER BY id LIMIT 1")->fetchColumn();' "$PHK_DATA/phk.sqlite")
 echo "Xomexo owner: ${XO_AS:-none found}. Pagal Hai Kya owner: ${PHK_AS:-none found}."
 RUN="cd $PANEL_DIR && $PHP"
 if [ -n "$PHK_AS" ] && [ -n "$XO_AS" ] && [ ! -s "$DATA/panel.sqlite" ]; then
