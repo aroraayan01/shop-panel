@@ -105,13 +105,18 @@ function too_many(int $max, int $minutes): bool
 function head(string $title, string $on = '', ?array $u = null): void
 {
     header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin'); header('X-Content-Type-Options: nosniff');
-    $nav = ['' => 'Today', 'orders' => 'Orders', 'stock' => 'Stock', 'live' => 'Live'];
-    if ($u && $u['owner']) $nav += ['team' => 'Team', 'activity' => 'Activity'];
+    $nav = ['' => 'Today', 'orders' => 'Orders', 'inbox' => 'Asked', 'stock' => 'Stock', 'customers' => 'Customers', 'reports' => 'Reports', 'live' => 'Live'];
+    if ($u && $u['owner']) $nav += ['|' => '', 'team' => 'Team', 'activity' => 'Activity'];
+    $icon = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect x="1" y="2" width="6" height="12" rx="2" fill="#3d5a4a"/><rect x="9" y="2" width="6" height="12" rx="2" fill="#d3134a"/></svg>';
     echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
-        '<title>', h($title), ' | Shop panel</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/panel.css?v=1"></head><body>';
+        '<title>', h($title), ' | Shop panel</title><link rel="icon" href="data:image/svg+xml,', rawurlencode($icon), '">',
+        '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..800&display=swap"><link rel="stylesheet" href="/panel.css?v=2"></head><body>';
     if ($u) {
-        echo '<header class="bar"><a class="logo" href="/">Shop panel</a><nav>';
-        foreach ($nav as $k => $v) echo '<a href="/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, '</a>';
+        echo '<header class="bar"><a class="logo" href="/"><i>';
+        foreach (my_stores($u) as $s) echo '<b style="--c:', h($s['colour']), '"></b>';
+        echo '</i>Shop panel</a><nav>';
+        foreach ($nav as $k => $v) echo $k === '|' ? '<span class="sep"></span>' : '<a href="/' . ($k === '' ? '' : "$k.php") . '"' . ($k === $on ? ' aria-current="page"' : '') . ">$v</a>";
         echo '</nav><div class="who"><a href="/account.php"', $on === 'account' ? ' aria-current="page"' : '', '>', h($u['name']), '</a><form method="post" action="/logout.php">', csrf_field(), '<button class="link">Sign out</button></form></div></header>';
     }
     echo '<main>';
@@ -143,15 +148,43 @@ function store_errors(array $res): void
 {
     foreach ($res as $k => $r) if (!$r['ok']) echo '<p class="flash bad">', tag($k), ' ', h($r['error']), '</p>';
 }
-// Orders from any of the shops, newest first. Each opens in its own shop's admin.
+// Orders from any of the shops, newest first. Each opens on the panel's own order page.
+function order_url(string $store, string $ref): string { return '/order.php?' . http_build_query(['store' => $store, 'ref' => $ref]); }
 function orders_table(array $rows): void
 {
     if (!$rows) { echo '<p class="none">No orders here.</p>'; return; }
     echo '<div class="scroll"><table><thead><tr><th>Shop</th><th>Order</th><th>Customer</th><th>Items</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>';
     foreach ($rows as $o) {
-        echo '<tr><td>', tag($o['store']), '</td><td>', open_link($o['store'], $o['path'], h($o['ref']), 'go'), $o['test'] ? ' <span class="pill test">Test</span>' : '', '<br><small title="Their time: ', h($o['when']), '">', date('j M Y, g:i a', (int) $o['at']), '</small></td>',
+        $url = order_url($o['store'], $o['ref']);
+        echo '<tr class="click" onclick="if(!event.target.closest(\'a\'))location.href=\'', h($url), '\'"><td>', tag($o['store']), '</td><td><a class="go" href="', h($url), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', '<br><small title="Their time: ', h($o['when']), '">', date('j M Y, g:i a', (int) $o['at']), '</small></td>',
             '<td>', h($o['name']), '<br><small>', h($o['place']), '</small></td><td>', h($o['what']), '</td><td class="n">', h($o['total']['text']), '</td>',
             '<td><span class="pill ', h($o['tone']), '">', h($o['label']), '</span></td></tr>';
     }
     echo '</tbody></table></div>';
+}
+// Money the panel adds up itself (charts, totals across days). Shops send their own text for everything else.
+function money_text(int $minor, string $cur): string
+{
+    if ($cur === 'INR') { $s = (string) intdiv(abs($minor), 100); $last = substr($s, -3); $rest = substr($s, 0, -3);
+        return ($minor < 0 ? '-' : '') . '₹' . ($rest !== '' ? preg_replace('/\B(?=(\d{2})+(?!\d))/', ',', $rest) . ',' : '') . $last; }
+    $sym = ['AUD' => 'A$', 'USD' => 'US$'][$cur] ?? $cur . ' ';
+    return ($minor < 0 ? '-' : '') . $sym . number_format(abs($minor) / 100, abs($minor) % 100 ? 2 : 0);
+}
+// A bar chart of sales per day, in the shop's colour. $rows: [{day, minor, orders}].
+function chart(array $rows, string $cur, string $colour, int $height = 130): string
+{
+    if (!$rows) return '';
+    $w = 720; $pad = 18; $n = count($rows); $max = max(1, ...array_column($rows, 'minor')); $bw = ($w - 2) / $n;
+    $o = '<div class="chart" style="--c:' . h($colour) . '"><svg viewBox="0 0 ' . $w . ' ' . ($height + $pad) . '" role="img" aria-label="Sales per day">';
+    $o .= '<line class="gl" x1="0" x2="' . $w . '" y1="' . $height . '" y2="' . $height . '"/>';
+    $every = max(1, (int) ceil($n / 10));
+    foreach (array_values($rows) as $i => $r) {
+        $bh = $r['minor'] > 0 ? max(3, round($r['minor'] / $max * ($height - 18))) : 0; $x = round($i * $bw + 1, 1);
+        $tip = date('D j M', strtotime($r['day'])) . ': ' . money_text((int) $r['minor'], $cur) . ', ' . plural((int) $r['orders'], 'order', 'orders');
+        $o .= '<rect class="bar-r" x="' . $x . '" y="' . ($height - $bh) . '" width="' . max(2, round($bw - 4, 1)) . '" height="' . $bh . '" rx="3"><title>' . h($tip) . '</title></rect>';
+        if ($bh === 0) $o .= '<rect x="' . $x . '" y="' . ($height - 2) . '" width="' . max(2, round($bw - 4, 1)) . '" height="2" fill="#e7e2d9"><title>' . h($tip) . '</title></rect>';
+        if ($i % $every === 0 || $i === $n - 1) $o .= '<text class="ax" x="' . round($x + ($bw - 4) / 2, 1) . '" y="' . ($height + 14) . '" text-anchor="middle">' . date($n > 20 ? 'j/n' : 'j M', strtotime($r['day'])) . '</text>';
+    }
+    $o .= '<text class="ax" x="2" y="11">' . h(money_text($max, $cur)) . '</text></svg></div>';
+    return $o;
 }

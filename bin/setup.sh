@@ -34,7 +34,7 @@ cat > "$PANEL_DIR/app/config.php" <<EOF
 return [
     'db_path' => '$DATA/panel.sqlite',
     'stores' => [
-        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => '$XO_URL', 'colour' => '#2340ff', 'key' => '$XO_KEY', 'ip' => '$LOCAL_IP'],
+        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => '$XO_URL', 'colour' => '#3d5a4a', 'key' => '$XO_KEY', 'ip' => '$LOCAL_IP'],
         'phk'    => ['name' => 'Pagal Hai Kya', 'short' => 'PHK', 'url' => '$PHK_URL', 'colour' => '#d3134a', 'key' => '$PHK_KEY', 'ip' => '$LOCAL_IP'],
     ],
     'production' => true,

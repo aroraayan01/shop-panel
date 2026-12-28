@@ -8,7 +8,7 @@ return [
     // (Xomexo: next to its database; Pagal Hai Kya: in phk-data). bin/setup.sh writes both copies.
     // 'ip' is optional: connect to this address instead of looking the name up (for a server that cannot reach itself by name).
     'stores' => [
-        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => 'https://au.xomexo.com', 'colour' => '#2340ff', 'key' => '', 'ip' => ''],
+        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => 'https://au.xomexo.com', 'colour' => '#3d5a4a', 'key' => '', 'ip' => ''],
         'phk'    => ['name' => 'Pagal Hai Kya', 'short' => 'PHK', 'url' => 'https://pagalhaikya.com', 'colour' => '#d3134a', 'key' => '', 'ip' => ''],
     ],
 

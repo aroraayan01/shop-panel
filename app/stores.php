@@ -51,3 +51,21 @@ function store_login_url(array $s, string $path): string
     $qs = http_build_query(['as' => $s['as'], 'to' => $path, 't' => time(), 'n' => bin2hex(random_bytes(16))]);
     return rtrim($s['url'], '/') . '/admin/hub-login.php?' . $qs . '&s=' . store_sign($s['key'], 'login', $qs);
 }
+
+/* Asks one shop to change something: POST /api/hub.php?do=...&as=&t=&n=<once> with a JSON body, signed with the body.
+   Returns ['ok' => true, 'data' => [...]] or ['ok' => false, 'error' => '...']. Never retried: a change must not happen twice. */
+function tell_store(array $s, string $do, array $body): array
+{
+    $qs = http_build_query(['do' => $do, 'as' => $s['as'], 't' => time(), 'n' => bin2hex(random_bytes(16))]);
+    $json = json_encode($body);
+    $ch = curl_init(rtrim($s['url'], '/') . '/api/hub.php?' . $qs);
+    $host = (string) parse_url($s['url'], PHP_URL_HOST); $port = parse_url($s['url'], PHP_URL_PORT) ?: (parse_url($s['url'], PHP_URL_SCHEME) === 'http' ? 80 : 443);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_CONNECTTIMEOUT => 6, CURLOPT_TIMEOUT => 25, CURLOPT_FOLLOWLOCATION => false,
+        CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Hub-Sign: ' . store_sign($s['key'], 'api', $qs . "\n" . $json), 'Accept: application/json'], CURLOPT_USERAGENT => 'shop-panel/1']
+        + (($s['ip'] ?? '') !== '' ? [CURLOPT_RESOLVE => ["$host:$port:{$s['ip']}"]] : []));
+    $body = (string) curl_exec($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); $err = curl_error($ch); curl_close($ch);
+    $j = json_decode($body, true);
+    if ($code === 200 && is_array($j)) return ['ok' => true, 'data' => $j];
+    if ($code === 0) return ['ok' => false, 'error' => 'Could not reach ' . $s['name'] . ($err !== '' ? " ($err)" : '') . '. It may not have gone through: look again before you retry.'];
+    return ['ok' => false, 'error' => is_array($j) && isset($j['error']) ? $j['error'] : $s['name'] . ' answered ' . $code . '.'];
+}

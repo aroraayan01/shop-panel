@@ -61,7 +61,7 @@ check('panel: pages need a sign-in', str_ends_with(http("$panel/orders.php", [],
 check('panel: a wrong password is refused', http("$panel/login.php", [], ['csrf' => $m[1], 'email' => $email, 'password' => 'wrong'], $jar)[0] === 200);
 check('panel: a form without its token is refused', http("$panel/login.php", [], ['email' => $email, 'password' => $pass], $jar)[0] === 400);
 check('panel: the right password signs in', http("$panel/login.php", [], ['csrf' => $m[1], 'email' => $email, 'password' => $pass], $jar)[2] === '/');
-foreach (['/', '/orders.php', '/orders.php?group=all&tests=1', '/orders.php?q=Sharma', '/stock.php', '/live.php', '/account.php', '/team.php', '/activity.php'] as $p) {
+foreach (['/', '/orders.php', '/orders.php?group=all&tests=1', '/orders.php?q=Sharma', '/orders.php?group=all&from=2026-01-01&to=2030-01-01', '/stock.php', '/stock.php?store=phk&show=off', '/reports.php', '/reports.php?range=week', '/customers.php', '/customers.php?q=a', '/inbox.php', '/live.php', '/account.php', '/team.php', '/activity.php'] as $p) {
     [$c, $b] = http($panel . $p, [], null, $jar);
     check("panel: $p opens", $c === 200 && !str_contains($b, 'Fatal') && !str_contains($b, 'Warning:') && !str_contains($b, 'class="flash bad"'));
 }
@@ -79,6 +79,68 @@ check('panel: open.php sends to a signed link', $c === 302 && str_contains($loc,
 check('panel: open.php keeps to the admin', str_contains($loc, 'to=%2Fadmin%2F&'));
 [, , $loc] = http("$panel/open.php?store=nope", [], null, $jar);
 check('panel: an unknown shop goes back home', $loc === '/');
+
+// changes: each shop moves its own orders and stock
+$raw = function (string $k, string $do, array $body, ?string $n = null, ?string $sigBody = null) use ($stores, $as) {
+    $s = $stores[$k]; $qs = http_build_query(['do' => $do, 'as' => $as[$k], 't' => time(), 'n' => $n ?? bin2hex(random_bytes(16))]); $json = json_encode($body);
+    $ch = curl_init(rtrim($s['url'], '/') . '/api/hub.php?' . $qs);
+    curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_POSTFIELDS => $json, CURLOPT_HTTPHEADER => ['Content-Type: application/json', 'X-Hub-Sign: ' . store_sign($s['key'], 'api', $qs . "\n" . ($sigBody ?? $json))]]);
+    $b = (string) curl_exec($ch); $c = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); curl_close($ch);
+    return [$c, json_decode($b, true)];
+};
+$first = function (string $k, string $status) use ($stores, $as) {
+    $r = ask_stores([$k => $stores[$k] + ['as' => $as[$k]]], 'orders', ['group' => 'all', 'limit' => 300])[$k];
+    foreach ($r['data']['orders'] ?? [] as $o) if ($o['status'] === $status) return $o['ref'];
+    return null;
+};
+$detail = fn(string $k, string $ref) => ask_stores([$k => $stores[$k] + ['as' => $as[$k]]], 'order', ['ref' => $ref])[$k]['data']['order'] ?? null;
+foreach (['xomexo' => 'new', 'phk' => 'new'] as $k => $st) {
+    $ref = $first($k, $st);
+    if (!$ref) { check("$k: has a new order to move", false); continue; }
+    $o = $detail($k, $ref);
+    check("$k: order page data ($ref)", $o && $o['items'] && $o['moves'] && $o['customer']['name'] !== '');
+    check("$k: a move that is not allowed is refused", $raw($k, 'move', ['ref' => $ref, 'to' => 'delivered'])[0] === 400);
+    check("$k: a move from an old page is refused", $raw($k, 'move', ['ref' => $ref, 'to' => 'confirmed', 'was' => 'shipped'])[0] === 409);
+    $n = bin2hex(random_bytes(16));
+    check("$k: a changed body is refused", $raw($k, 'move', ['ref' => $ref, 'to' => 'cancelled'], null, json_encode(['ref' => $ref, 'to' => 'confirmed']))[0] === 401);
+    [$c, $j] = $raw($k, 'move', ['ref' => $ref, 'to' => 'confirmed', 'was' => 'new'], $n);
+    check("$k: confirm from the panel", $c === 200 && ($detail($k, $ref)['status'] ?? '') === 'confirmed');
+    check("$k: the same request twice is refused", $raw($k, 'move', ['ref' => $ref, 'to' => 'confirmed'], $n)[0] === 409);
+    $o = $detail($k, $ref);
+    check("$k: the history shows it", ($o['events'][0]['label'] ?? '') === ($k === 'phk' ? 'Confirmed' : 'Confirmed'));
+    [$c] = $raw($k, 'move', ['ref' => $ref, 'to' => 'shipped', 'courier' => 'TestPost', 'tracking' => 'TP123', 'was' => 'confirmed']);
+    $o = $detail($k, $ref);
+    check("$k: ship with courier and tracking", $c === 200 && $o['status'] === 'shipped' && in_array('TestPost', $o['shipping'], true) && in_array('Tracking TP123', $o['shipping'], true));
+    $back = array_values(array_filter($o['moves'], fn($m) => $m['kind'] === 'back'))[0]['to'] ?? '';
+    check("$k: move back one step", $back === 'confirmed' && $raw($k, 'move', ['ref' => $ref, 'to' => $back])[0] === 200 && $detail($k, $ref)['status'] === 'confirmed');
+    check("$k: private note", $raw($k, 'note', ['ref' => $ref, 'note' => 'from the test'])[0] === 200 && $detail($k, $ref)['note'] === 'from the test');
+    // stock: count the first countable line up by 4, by the difference
+    $st = ask_stores([$k => $stores[$k] + ['as' => $as[$k]]], 'stock')[$k]['data']['items'] ?? [];
+    $line = array_values(array_filter($st, fn($i) => $i['qty'] !== null))[0] ?? $st[0] ?? null;
+    if ($line) {
+        [$c] = $raw($k, 'stock', ['rows' => [['key' => $line['key'], 'count' => (int) $line['qty'] + 4, 'was' => $line['qty']]], 'why' => 'received', 'note' => 'test']);
+        $after = array_values(array_filter(ask_stores([$k => $stores[$k] + ['as' => $as[$k]]], 'stock')[$k]['data']['items'] ?? [], fn($i) => $i['key'] === $line['key']))[0]['qty'] ?? null;
+        check("$k: stock saved by the difference", $c === 200 && $after === (int) $line['qty'] + 4);
+    }
+}
+$ref = $first('phk', 'return_asked');
+if ($ref) check('phk: refusing a return needs a reason', ($raw('phk', 'move', ['ref' => $ref, 'to' => 'delivered'])[1]['error'] ?? '') !== '');
+if (getenv('XO_DB')) {   // a view-only login can look but not change
+    $x = new PDO('sqlite:' . getenv('XO_DB')); $x->exec("UPDATE users SET read_only = 1 WHERE email = 'old@example.com'");
+    check('xomexo: a view-only login cannot move orders', $raw('xomexo', 'note', ['ref' => (string) $first('xomexo', 'confirmed'), 'note' => 'x'])[0] === 403);
+    check('xomexo: and gets no Next step buttons', ($detail('xomexo', (string) $first('xomexo', 'confirmed'))['moves'] ?? [1]) === []);
+    $x->exec("UPDATE users SET read_only = 0 WHERE email = 'old@example.com'");
+}
+// the same moves through the panel's own pages
+$ref = $first('phk', 'confirmed');
+[, $b] = http("$panel/order.php?store=phk&ref=$ref", [], null, $jar); preg_match('/name="csrf" value="([a-f0-9]+)"/', $b, $m);
+check('panel: order page opens', str_contains($b, 'Next step') && str_contains($b, $ref));
+[$c, , $loc] = http("$panel/order.php?store=phk&ref=$ref", [], ['csrf' => $m[1], 'do' => 'move', 'to' => 'shipped', 'was' => 'confirmed', 'courier' => 'Delhivery', 'tracking' => 'D1'], $jar);
+[, $b] = http("$panel/order.php?store=phk&ref=$ref", [], null, $jar);
+check('panel: shipping from the order page', $c === 302 && str_contains($b, 'Order shipped.') && str_contains($b, 'Delhivery'));
+[$c] = http("$panel/order.php?store=phk&ref=$ref", [], ['csrf' => $m[1], 'do' => 'move', 'to' => 'shipped', 'was' => 'confirmed'], $jar);
+[, $b] = http("$panel/order.php?store=phk&ref=$ref", [], null, $jar);
+check('panel: an old page cannot move it again', str_contains($b, 'moved on since you opened it'));
 
 // a second, limited panel login
 q('DELETE FROM users WHERE email = ?', ['staff@example.com']);
