@@ -15,19 +15,22 @@ function ask_stores(array $stores, string $do, array $args = []): array
         foreach ($todo as $k => $s) {
             $qs = http_build_query(['do' => $do] + $args + ['as' => $s['as'], 't' => time()]);
             $ch = curl_init(rtrim($s['url'], '/') . '/api/hub.php?' . $qs);
-            $host = (string) parse_url($s['url'], PHP_URL_HOST); $port = parse_url($s['url'], PHP_URL_SCHEME) === 'http' ? 80 : 443;
+            $host = (string) parse_url($s['url'], PHP_URL_HOST); $port = parse_url($s['url'], PHP_URL_PORT) ?: (parse_url($s['url'], PHP_URL_SCHEME) === 'http' ? 80 : 443);
             curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_FOLLOWLOCATION => false,
                 CURLOPT_HTTPHEADER => ['X-Hub-Sign: ' . store_sign($s['key'], 'api', $qs), 'Accept: application/json'], CURLOPT_USERAGENT => 'shop-panel/1']
                 + (($s['ip'] ?? '') !== '' ? [CURLOPT_RESOLVE => ["$host:$port:{$s['ip']}"]] : []));
             curl_multi_add_handle($mh, $ch); $hs[$k] = $ch;
         }
         do { $st = curl_multi_exec($mh, $running); if ($running) curl_multi_select($mh, 1.0); } while ($running && $st === CURLM_OK);
+        // curl_errno() says nothing for handles run together: the result of each comes from curl_multi_info_read()
+        $fail = [];
+        while ($m = curl_multi_info_read($mh)) if ($m["result"] !== CURLE_OK) $fail[spl_object_id($m["handle"])] = curl_strerror($m["result"]);
         $again = [];
         foreach ($hs as $k => $ch) {
-            $body = (string) curl_multi_getcontent($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); $err = curl_errno($ch);
+            $body = (string) curl_multi_getcontent($ch); $code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE); $err = $fail[spl_object_id($ch)] ?? "";
             curl_multi_remove_handle($mh, $ch); curl_close($ch);
             $j = json_decode($body, true);
-            if ($err && $code === 0) { $again[$k] = $todo[$k]; $out[$k] = ['ok' => false, 'error' => 'Could not reach ' . $stores[$k]['name'] . '. Try again in a minute.']; continue; }
+            if ($err !== '' || $code === 0) { $again[$k] = $todo[$k]; $out[$k] = ['ok' => false, 'error' => 'Could not reach ' . $stores[$k]['name'] . ' (' . ($err ?: 'no answer') . '). Try again in a minute; if it stays, check its ip in app/config.php.']; continue; }
             if ($code === 200 && is_array($j)) { $out[$k] = ['ok' => true, 'data' => $j]; continue; }
             $out[$k] = ['ok' => false, 'error' => $stores[$k]['name'] . ': ' . match (true) {
                 $code === 404 => 'the panel link is not switched on there yet (no hub.key, or the shop has not been updated).',

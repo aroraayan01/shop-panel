@@ -12,6 +12,8 @@ XO_DATA=${XO_DATA:-/home/grapme/xomexo-data}          # beside xomexo.sqlite (Xo
 PHK_DATA=${PHK_DATA:-/home/bookmyvessel/phk-data}     # Pagal Hai Kya reads hub.key in phk-data
 XO_URL=${XO_URL:-https://au.xomexo.com}
 PHK_URL=${PHK_URL:-https://pagalhaikya.com}
+# This server cannot reach its own public address from inside, so the panel connects to the address Apache listens on here.
+LOCAL_IP=${LOCAL_IP:-$(cat /var/cpanel/mainip 2>/dev/null || true)}
 
 [ -d "$XO_DATA" ] || { echo "No $XO_DATA. Set XO_DATA=... to Xomexo's data folder."; exit 1; }
 [ -d "$PHK_DATA" ] || { echo "No $PHK_DATA. Set PHK_DATA=... to Pagal Hai Kya's data folder."; exit 1; }
@@ -32,8 +34,8 @@ cat > "$PANEL_DIR/app/config.php" <<EOF
 return [
     'db_path' => '$DATA/panel.sqlite',
     'stores' => [
-        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => '$XO_URL', 'colour' => '#2340ff', 'key' => '$XO_KEY', 'ip' => ''],
-        'phk'    => ['name' => 'Pagal Hai Kya', 'short' => 'PHK', 'url' => '$PHK_URL', 'colour' => '#d3134a', 'key' => '$PHK_KEY', 'ip' => ''],
+        'xomexo' => ['name' => 'Xomexo', 'short' => 'XO', 'url' => '$XO_URL', 'colour' => '#2340ff', 'key' => '$XO_KEY', 'ip' => '$LOCAL_IP'],
+        'phk'    => ['name' => 'Pagal Hai Kya', 'short' => 'PHK', 'url' => '$PHK_URL', 'colour' => '#d3134a', 'key' => '$PHK_KEY', 'ip' => '$LOCAL_IP'],
     ],
     'production' => true,
 ];
@@ -53,5 +55,7 @@ else
   echo "Panel login not made (it already has logins, or an owner email was not found). Make one with:"
   echo "  su -s /bin/bash $PANEL_USER -c \"$RUN bin/add-owner.php you@example.com Name xomexo=<Xomexo admin email> phk=<PHK owner email>\""
 fi
+echo "Network test from this server (401 = reached the shop):"
+for u in "$XO_URL" "$PHK_URL"; do h=${u#https://}; echo "   $u  by name: $(curl -sS -o /dev/null -w %{http_code} --max-time 8 $u/api/hub.php 2>&1 || true)  via ${LOCAL_IP:-?}: $(curl -sS -o /dev/null -w %{http_code} --max-time 8 --resolve $h:443:$LOCAL_IP $u/api/hub.php 2>&1 || true)"; done
 echo "Checking both shops from the panel:"
 su -s /bin/bash "$PANEL_USER" -c "$RUN bin/check.php" || echo "Something failed above. Send me these lines."

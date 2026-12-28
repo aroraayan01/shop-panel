@@ -1,5 +1,9 @@
 # Its own rewrite settings, so the 404 rule in the folder above (for every other way in) does not apply here.
 RewriteEngine On
+# HTTPS only: the sign-in cookie is only sent over HTTPS
+RewriteCond %{HTTPS} !=on
+RewriteCond %{REQUEST_URI} !^/\.well-known/
+RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
 DirectoryIndex index.php
 Options -Indexes
 <IfModule mod_headers.c>
