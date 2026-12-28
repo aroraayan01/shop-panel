@@ -39,4 +39,18 @@ return [
 EOF
 chown "$PANEL_USER:$PANEL_USER" "$PANEL_DIR/app/config.php"; chmod 600 "$PANEL_DIR/app/config.php"
 echo "Keys in place: $XO_DATA/hub.key, $PHK_DATA/hub.key. Panel config: $PANEL_DIR/app/config.php"
-echo "Now make your login: su - $PANEL_USER -c 'cd $PANEL_DIR && /opt/cpanel/ea-php82/root/usr/bin/php bin/add-owner.php you@example.com \"Your name\" xomexo=<your Xomexo admin email> phk=<your Pagal Hai Kya admin email>'"
+
+# the first panel login: owner of both shops, opened there as each shop's first owner (read from their databases)
+PHP=${PHP:-/opt/cpanel/ea-php82/root/usr/bin/php}
+XO_AS=$("$PHP" -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE role = '"'"'admin'"'"' AND status = '"'"'active'"'"' ORDER BY email = '"'"'admin@xomexo.com'"'"' DESC, id LIMIT 1")->fetchColumn();' "$XO_DATA/xomexo.sqlite")
+PHK_AS=$("$PHP" -r '$p = new PDO("sqlite:" . $argv[1]); echo $p->query("SELECT email FROM users WHERE disabled = 0 AND role = '"'"'owner'"'"' ORDER BY id LIMIT 1")->fetchColumn();' "$PHK_DATA/phk.sqlite")
+echo "Xomexo owner: ${XO_AS:-none found}. Pagal Hai Kya owner: ${PHK_AS:-none found}."
+RUN="cd $PANEL_DIR && $PHP"
+if [ -n "$PHK_AS" ] && [ -n "$XO_AS" ] && [ ! -s "$DATA/panel.sqlite" ]; then
+  su -s /bin/bash "$PANEL_USER" -c "$RUN bin/add-owner.php '$PHK_AS' Owner xomexo='$XO_AS' phk='$PHK_AS'"
+else
+  echo "Panel login not made (it already has logins, or an owner email was not found). Make one with:"
+  echo "  su -s /bin/bash $PANEL_USER -c \"$RUN bin/add-owner.php you@example.com Name xomexo=<Xomexo admin email> phk=<PHK owner email>\""
+fi
+echo "Checking both shops from the panel:"
+su -s /bin/bash "$PANEL_USER" -c "$RUN bin/check.php" || echo "Something failed above. Send me these lines."

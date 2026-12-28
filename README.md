@@ -27,7 +27,7 @@ Each panel login has a list of shops and the email to use in each one. That emai
 1. Update both shops. Their own deploy commands bring in the three files.
 2. Clone this repo into the account that will run the panel, and point a subdomain's document root at `public/`. Pointing it at the repo folder also works, because the root `.htaccess` sends everything to `public/`.
 3. As root: `bash <panel folder>/bin/setup.sh <account> <panel folder>`. This makes the two keys, puts a copy in each shop's data folder, and writes `app/config.php`.
-4. Make your login with the command `setup.sh` prints: `bin/add-owner.php you@example.com "Name" xomexo=<your Xomexo admin email> phk=<your PHK admin email>`. It prints a password. Add other people under Team.
+4. `setup.sh` also makes the first owner login: your panel email is the Pagal Hai Kya owner email, and it opens each shop as that shop's owner. It prints the password, then runs `bin/check.php` to test both shops. Add other people under Team.
 
 If a shop shows "Could not reach", the server may not be able to connect to its own domains. Put the server's IP in that shop's `'ip'` in `app/config.php`.
 
